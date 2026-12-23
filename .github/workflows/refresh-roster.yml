@@ -1,0 +1,68 @@
+name: Refresh BRO roster
+
+on:
+  schedule:
+    - cron: "0 10 * * 5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-bro-roster
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out dashboard
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install encryption library
+        run: python3 -m pip install --quiet cryptography
+
+      - name: Decrypt published roster
+        env:
+          BRO_DATA_PASSWORD: ${{ secrets.BRO_DATA_PASSWORD }}
+        run: python3 scripts/roster_vault.py decrypt
+
+      - name: Refresh privacy-filtered roster
+        env:
+          MIGHTPULSE_API_KEY: ${{ secrets.MIGHTPULSE_API_KEY }}
+          ROSTER_IDENTITY_KEY: ${{ secrets.ROSTER_IDENTITY_KEY }}
+          PINNED_BRO_GOVERNOR_IDS: ${{ secrets.PINNED_BRO_GOVERNOR_IDS }}
+        run: python3 scripts/refresh_roster.py
+
+      - name: Rebuild historical progress data
+        run: python3 scripts/build_progress.py
+
+      - name: Validate public data
+        run: |
+          python3 -m json.tool data.json >/dev/null
+          python3 -m json.tool progress.json >/dev/null
+          node --check app.js
+          if grep -Eq '"(governor_id|fid|uid|last_active_at|last_login|online|api_key)"[[:space:]]*:' data.json progress.json; then
+            echo "A forbidden private field reached data.json" >&2
+            exit 1
+          fi
+
+      - name: Encrypt roster for publishing
+        env:
+          BRO_DATA_PASSWORD: ${{ secrets.BRO_DATA_PASSWORD }}
+        run: python3 scripts/roster_vault.py encrypt
+
+      - name: Publish encrypted snapshot
+        run: |
+          git config user.name "BRO roster bot"
+          git config user.email "actions@users.noreply.github.com"
+          git rm --cached --quiet --ignore-unmatch data.json progress.json
+          git add roster.enc.json
+          if git diff --cached --quiet; then
+            echo "No roster changes to publish."
+            exit 0
+          fi
+          git commit -m "Refresh weekly BRO roster"
+          git push

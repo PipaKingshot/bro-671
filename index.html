@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#07111c">
+  <title>BRO 671 Dashboard</title>
+  <meta name="description" content="Kingdom 671 Brotherhood roster and Swordland planning dashboard">
+  <link rel="stylesheet" href="styles.css?v=39">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="crest">BRO</span><div><strong>Brotherhood</strong><small>Kingdom 671 · Roster and Swordland</small></div></div>
+    <div class="fresh"><span></span><b>Fresh API snapshot</b><time id="retrievedAt">Loading…</time></div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div><p class="eyebrow">ALLIANCE COMMAND</p><h1>One roster. One dashboard.</h1><p>Compare the current team, distinguish original BRO members from INK arrivals, and plan the Swordland Summit lineup.</p></div>
+      <div class="hero-mark">671</div>
+    </section>
+
+    <section class="metrics" id="metrics" aria-label="Alliance summary"></section>
+
+    <nav class="section-nav" aria-label="Dashboard sections">
+      <section class="nav-group" aria-labelledby="navAlliance">
+        <header><span class="nav-mark">BRO</span><div><b id="navAlliance">Alliance</b><small>Roster and development</small></div></header>
+        <div class="nav-options">
+          <button class="tab active" data-tab="overview"><span>Overview</span><small>Current roster</small></button>
+          <button class="tab" data-tab="compare"><span>Compare</span><small>Members side by side</small></button>
+          <button class="tab" data-tab="progress"><span>Progress</span><small>Changes over time</small></button>
+        </div>
+      </section>
+      <section class="nav-group" aria-labelledby="navIntel">
+        <header><span class="nav-mark intel">K#</span><div><b id="navIntel">Player intel</b><small>Strength and rankings</small></div></header>
+        <div class="nav-options">
+          <button class="tab" data-tab="trials"><span>Trials</span><small>Mystic and phases</small></button>
+          <button class="tab" data-tab="heroes"><span>Heroes</span><small>Arena defence</small></button>
+          <button class="tab" data-tab="gear"><span>Gear</span><small>Governor equipment</small></button>
+          <button class="tab" data-tab="rankings"><span>Rankings</span><small>All leaderboards</small></button>
+        </div>
+      </section>
+      <section class="nav-group planning-group" aria-labelledby="navPlanning">
+        <header><span class="nav-mark planning">✦</span><div><b id="navPlanning">Event planning</b><small>Swordland and Tri-Alliance</small></div></header>
+        <div class="nav-options">
+          <button class="tab event-tab" data-tab="swordland"><span>Swordland <em id="swordlandTabCount" class="tab-count">0</em></span><small>Teams and battle plan</small></button>
+          <button class="tab event-tab" data-tab="tri"><span>Tri-Alliance</span><small>Command room</small></button>
+        </div>
+      </section>
+    </nav>
+
+    <section class="workspace">
+      <div class="toolbar">
+        <label class="search"><span>⌕</span><input id="search" type="search" placeholder="Search player" autocomplete="off"></label>
+        <div class="filters">
+          <select id="rankFilter" aria-label="Alliance rank"><option value="all">All ranks</option><option value="Leader">Leader</option><option value="R4">R4</option><option value="R3">R3</option><option value="R2">R2</option><option value="R1">R1</option></select>
+          <select id="originFilter" aria-label="Player origin and membership"><option value="all">Current BRO + INK</option><option value="current">Current BRO members</option><option value="INK">INK-origin players</option><option value="former">Former BRO</option></select>
+          <select id="eventFilter" aria-label="Event participation"><option value="all">All players</option><option value="swordland">All Swordland</option><option value="joiner">Swordland joiners</option><option value="substitute">Swordland substitutes</option></select>
+          <div class="mobile-sort" aria-label="Sort players">
+            <label for="mobileSort">Sort by</label>
+            <select id="mobileSort"></select>
+            <button id="mobileDir" type="button" aria-label="Change sort direction">Descending ↓</button>
+          </div>
+        </div>
+      </div>
+      <div id="sectionIntro" class="section-intro"></div>
+      <div id="tableHead" class="table-head"></div>
+      <div id="playerList" class="player-list" aria-live="polite"></div>
+      <div class="list-footer"><span id="resultCount"></span><span>Click a player for full detail</span></div>
+    </section>
+  </main>
+
+  <dialog id="profileDialog">
+    <div class="dialog-shell">
+      <button id="closeDialog" class="close" aria-label="Close profile">×</button>
+      <div id="profileContent"></div>
+    </div>
+  </dialog>
+
+  <dialog id="plannerDialog" class="planner-dialog">
+    <form id="plannerForm" class="dialog-shell password-shell">
+      <button id="closePlannerDialog" class="close" type="button" aria-label="Close">×</button>
+      <p class="eyebrow">PLANNER</p>
+      <h2 id="plannerDialogTitle">Unlock planner</h2>
+      <p id="plannerDialogText">Enter your planner password. It is never uploaded or stored as readable text.</p>
+      <label class="password-field"><span>Password</span><input id="plannerPassword" type="password" minlength="8" required autocomplete="current-password"></label>
+      <label id="plannerConfirmWrap" class="password-field" hidden><span>Confirm password</span><input id="plannerConfirm" type="password" minlength="8" autocomplete="new-password"></label>
+      <p id="plannerError" class="form-error" role="alert"></p>
+      <button id="plannerSubmit" class="primary-action" type="submit">Unlock</button>
+      <small class="privacy-note">Assignments are encrypted and remain only in this browser. Losing the password means the plan cannot be recovered.</small>
+    </form>
+  </dialog>
+
+  <dialog id="dataDialog" class="planner-dialog data-dialog">
+    <form id="dataForm" class="dialog-shell password-shell">
+      <p class="eyebrow">BRO 671</p>
+      <h2>Enter the roster password</h2>
+      <p>The Brotherhood roster is private. Enter the password shared in the alliance to open it.</p>
+      <label class="password-field"><span>Password</span><input id="dataPassword" type="password" required autocomplete="current-password"></label>
+      <p id="dataError" class="form-error" role="alert"></p>
+      <button id="dataSubmit" class="primary-action" type="submit">Open roster</button>
+      <small class="privacy-note">The password is checked in your browser and never sent anywhere. You will be asked again each time you open the page.</small>
+    </form>
+  </dialog>
+
+  <script src="app.js?v=50"></script>
+  <script src="poll-import.js?v=2"></script>
+  <script src="swordland-view.js?v=4"></script>
+</body>
+</html>
