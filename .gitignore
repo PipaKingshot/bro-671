@@ -1,0 +1,5 @@
+planning/
+.DS_Store
+# Readable roster data: published only inside roster.enc.json
+data.json
+progress.json
