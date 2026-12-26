@@ -4,8 +4,11 @@
 Events covered by the API: Officer Project, Armament Competition, All Out and Strongest
 Governor (top 100 per board, captured near the end of each event). Rows are matched to the
 roster by identity key (HMAC of the game ID) or, failing that, a unique exact current name.
-Only roster players are kept, as Ref # (public_id), rank and score: no game IDs are written.
-The result, events.json, is published only inside roster.enc.json.
+Roster players are kept as Ref # (public_id); everyone else in the top 100 is kept under their
+identity key ("k"), so a player who joins BRO later brings their earlier placements with them
+(each run links stored "k" rows to the roster). Each row: id or k, rank, score, and the
+alliance tag at the time ("a"). No game IDs or outsider names are written. The result,
+events.json, is published only inside roster.enc.json. Stored events are never removed.
 """
 
 from __future__ import annotations
@@ -30,6 +33,7 @@ EVENTS_PATH = ROOT / "events.json"
 API = "https://api.mightpulse.com/v1"
 KINGDOM = 671
 MAX_EVENT_FETCHES = 40  # per run; older events are filled in on later runs
+ROW_FORMAT = 2  # 2 = outsiders kept under identity key; final events stored in an older format are fetched once more
 
 
 def api_get(api_key: str, path: str, params: dict | None = None) -> dict | list:
@@ -99,13 +103,22 @@ def main() -> int:
     store = json.loads(EVENTS_PATH.read_text(encoding="utf-8")) if EVENTS_PATH.exists() else {}
     events: dict[str, dict] = store.get("events") or {}
 
+    linked = 0
+    for stored in events.values():
+        for board in stored.get("boards") or []:
+            for row in board.get("rows") or []:
+                if "k" in row and row["k"] in by_key:
+                    row["id"] = by_key[row.pop("k")]
+                    linked += 1
+
     listing = api_get(api_key, f"/kingdoms/{KINGDOM}/event-scores")
     available = find_events(listing)
-    fetched = matched_rows = unmatched_bro = 0
+    fetched = matched_rows = outsider_rows = unmatched_bro = 0
     for event in available:
         slug, date_key = event_slug(event), str(event["date_key"])
         event_id = f"{slug}:{date_key}"
-        if events.get(event_id, {}).get("final"):
+        previous = events.get(event_id) or {}
+        if previous.get("final") and previous.get("format", 1) >= ROW_FORMAT:
             continue
         if fetched >= MAX_EVENT_FETCHES:
             break
@@ -119,17 +132,21 @@ def main() -> int:
                 governor_id = row.get("governor_id")
                 if not governor_id:
                     continue  # kingdom-level rows
-                public_id = by_key.get(identity_key(secret, str(governor_id)))
+                key = identity_key(secret, str(governor_id))
+                public_id = by_key.get(key)
                 current = row.get("current") or {}
+                alliance = current.get("alliance_abbr") or None
                 if public_id is None:
                     ids = by_name.get(current.get("nick_name") or "", [])
                     public_id = ids[0] if len(ids) == 1 else None
                 if public_id is None:
-                    if current.get("alliance_abbr") == "BRO":
+                    if alliance == "BRO":
                         unmatched_bro += 1
+                    outsider_rows += 1
+                    rows.append({"k": key, "rank": row.get("rank"), "score": row.get("score"), "a": alliance})
                     continue
                 matched_rows += 1
-                rows.append({"id": public_id, "rank": row.get("rank"), "score": row.get("score")})
+                rows.append({"id": public_id, "rank": row.get("rank"), "score": row.get("score"), "a": alliance})
             boards.append(
                 {
                     "key": board.get("key"),
@@ -142,6 +159,11 @@ def main() -> int:
                     "rows": rows,
                 }
             )
+        old_count = sum(len(b.get("rows") or []) for b in previous.get("boards") or [])
+        if previous.get("final") and sum(len(b["rows"]) for b in boards) < old_count:
+            print(f"Kept the stored {event_id}: the new copy had fewer rows.")
+            previous["format"] = ROW_FORMAT
+            continue
         events[event_id] = {
             "slug": slug,
             "name": detail.get("name") or event.get("name"),
@@ -152,6 +174,7 @@ def main() -> int:
             "status": detail.get("status") or event.get("status"),
             "final": bool(snapshot.get("is_final_result")) or (detail.get("status") == "ended"),
             "captured_at": snapshot.get("captured_at"),
+            "format": ROW_FORMAT,
             "boards": boards,
         }
 
@@ -165,7 +188,8 @@ def main() -> int:
     tmp.replace(EVENTS_PATH)
     print(
         f"Event scores: {len(available)} events listed, {fetched} fetched, {len(events)} stored; "
-        f"{matched_rows} roster placements; {unmatched_bro} BRO-tagged rows not matched to the roster."
+        f"{matched_rows} roster placements, {outsider_rows} other placements kept by key, "
+        f"{linked} earlier placements linked to the roster; {unmatched_bro} BRO-tagged rows not matched to the roster."
     )
     return 0
 
