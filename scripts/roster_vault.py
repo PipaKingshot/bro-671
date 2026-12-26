@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 VAULT_PATH = ROOT / "roster.enc.json"
 DATA_PATH = ROOT / "data.json"
 PROGRESS_PATH = ROOT / "progress.json"
+EVENTS_PATH = ROOT / "events.json"
 ITERATIONS = 210000
 FORMAT = "bro671-roster-vault"
 
@@ -53,6 +54,8 @@ def encrypt() -> None:
         if PROGRESS_PATH.exists()
         else {"metrics": [], "snapshots": []},
     }
+    if EVENTS_PATH.exists():
+        bundle["events"] = json.loads(EVENTS_PATH.read_text(encoding="utf-8"))
     salt, iv = os.urandom(16), os.urandom(12)
     plain = json.dumps(bundle, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     cipher = AESGCM(derive(password(), salt, ITERATIONS)).encrypt(iv, plain, None)
@@ -90,7 +93,9 @@ def decrypt() -> None:
     PROGRESS_PATH.write_text(
         json.dumps(bundle["progress"], ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8"
     )
-    print(f"Decrypted {VAULT_PATH.name} into data.json and progress.json.")
+    if bundle.get("events"):
+        EVENTS_PATH.write_text(json.dumps(bundle["events"], ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    print(f"Decrypted {VAULT_PATH.name} into data.json and progress.json" + (" and events.json." if bundle.get("events") else "."))
 
 
 def main() -> int:

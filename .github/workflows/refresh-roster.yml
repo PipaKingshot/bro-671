@@ -39,12 +39,19 @@ jobs:
       - name: Rebuild historical progress data
         run: python3 scripts/build_progress.py
 
+      - name: Fetch event scores
+        continue-on-error: true
+        env:
+          MIGHTPULSE_API_KEY: ${{ secrets.MIGHTPULSE_API_KEY }}
+          ROSTER_IDENTITY_KEY: ${{ secrets.ROSTER_IDENTITY_KEY }}
+        run: python3 scripts/fetch_events.py
+
       - name: Validate public data
         run: |
           python3 -m json.tool data.json >/dev/null
           python3 -m json.tool progress.json >/dev/null
           node --check app.js
-          if grep -Eq '"(governor_id|fid|uid|last_active_at|last_login|online|api_key)"[[:space:]]*:' data.json progress.json; then
+          if grep -Eq '"(governor_id|fid|uid|last_active_at|last_login|online|api_key)"[[:space:]]*:' data.json progress.json $(ls events.json 2>/dev/null); then
             echo "A forbidden private field reached data.json" >&2
             exit 1
           fi

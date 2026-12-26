@@ -3,3 +3,4 @@ planning/
 # Readable roster data: published only inside roster.enc.json
 data.json
 progress.json
+events.json
